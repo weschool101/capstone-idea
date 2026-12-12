@@ -1,0 +1,1256 @@
+<!DOCTYPE html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="theme-color" content="#F3F1EA">
+<title>كلام — مساعد للصم وضعاف السمع</title>
+<!--
+  ============================================================================
+  كلام — نموذج أولي (Prototype) لمشروع التخرج
+  ----------------------------------------------------------------------------
+  ملف واحد بس: HTML + CSS + JavaScript، من غير أي مكتبات خارجية.
+  يشتغل من المتصفح على الموبايل (أندرويد/كروم) وعلى الكمبيوتر.
+
+  الأقسام في الكود:
+    ١) التنسيقات (CSS)              — الألوان الهادية في :root
+    ٢) الشاشات (HTML)
+    ٣) أدوات صغيرة + التنقل
+    ٤) الكلام ← نص   (Speech Recognition)
+    ٥) النص ← صوت   (Speech Synthesis + اختيار الصوت)
+    ٦) محتوى التدريب                — عدّل هنا: الكلمات والفيديوهات والتسجيلات
+    ٧) محرك التدريب (Quiz)
+  ============================================================================
+-->
+<style>
+/* ===== ١) الألوان والتنسيقات =============================================
+   كل الألوان في مكان واحد. لو عايز تغيّر الباليت، غيّر القيم دي بس.
+   ======================================================================= */
+:root{
+  --bg:#F3F1EA;
+  --surface:#FFFFFF;
+  --ink:#22302D;
+  --muted:#5C6B67;
+  --line:#DFDACE;
+  --teal:#4E7F74;
+  --teal-dark:#3B6459;
+  --teal-soft:#E1EDE9;
+  --sand:#EFE6D8;
+  --ok:#2F6149;
+  --ok-bg:#E3F0E7;
+  --no:#8C544B;
+  --no-bg:#F6E8E5;
+  --radius:18px;
+  --shadow:0 1px 2px rgba(34,48,45,.06), 0 10px 24px -16px rgba(34,48,45,.35);
+}
+*{box-sizing:border-box}
+/* لازم دي عشان العناصر اللي فيها hidden تختفي فعلًا حتى لو ليها display */
+[hidden]{display:none!important}
+html{font-size:17px;-webkit-text-size-adjust:100%}
+body{
+  margin:0;background:var(--bg);color:var(--ink);line-height:1.7;
+  font-family:"Segoe UI",Tahoma,"Noto Naskh Arabic","Noto Sans Arabic",system-ui,sans-serif;
+  padding-bottom:calc(78px + env(safe-area-inset-bottom));
+}
+h1,h2,h3,p{margin:0}
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.wrap{max-width:560px;margin:0 auto;padding:14px 14px 6px}
+
+/* الهيدر */
+.app-head{display:flex;align-items:center;gap:10px;padding:6px 2px 14px}
+.app-logo{width:44px;height:44px;border-radius:14px;background:var(--teal-soft);
+  display:grid;place-items:center;font-size:1.35rem;flex:none;
+  font-family:"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif}
+.app-head h1{font-size:1.22rem;line-height:1.3}
+.app-head .tag{font-size:.8rem;color:var(--muted)}
+.badge{margin-inline-start:auto;font-size:.72rem;background:var(--sand);color:#6B5A3E;
+  padding:4px 10px;border-radius:999px;font-weight:700;white-space:nowrap}
+
+/* الكروت */
+.card{background:var(--surface);border:1px solid var(--line);border-radius:var(--radius);
+  padding:16px;margin-bottom:14px;box-shadow:var(--shadow)}
+.card-head{display:flex;gap:12px;align-items:flex-start;margin-bottom:12px}
+.step{flex:none;width:34px;height:34px;border-radius:50%;background:var(--teal-soft);
+  color:var(--teal-dark);display:grid;place-items:center;font-weight:700;font-size:.95rem}
+.card-head h2{font-size:1.02rem;line-height:1.4}
+.sub{font-size:.85rem;color:var(--muted)}
+
+/* الأزرار */
+.btn{min-height:54px;border-radius:14px;border:1px solid transparent;font:inherit;
+  font-weight:700;cursor:pointer;padding:10px 16px;background:var(--teal-soft);
+  color:var(--teal-dark);display:inline-flex;align-items:center;justify-content:center;gap:8px}
+.btn.primary{background:var(--teal);color:#fff}
+.btn.ghost{background:transparent;border-color:var(--line);color:var(--ink);font-weight:600}
+.btn:active{transform:translateY(1px)}
+.btn[disabled]{opacity:.55;cursor:not-allowed}
+:focus-visible{outline:3px solid var(--teal);outline-offset:2px}
+.row{display:flex;gap:10px;margin-top:12px}
+.row .btn{flex:1}
+
+/* زرار المايك */
+.btn-mic{width:100%;min-height:66px;border:0;border-radius:20px;background:var(--teal);
+  color:#fff;font:inherit;font-weight:700;font-size:1.05rem;cursor:pointer;
+  display:flex;align-items:center;justify-content:center;gap:10px;padding:12px;
+  transition:background .2s ease}
+.btn-mic .mic-ico{font-size:1.4rem;line-height:1}
+.btn-mic[aria-pressed="true"]{background:#7A4E48}
+.btn-mic[aria-pressed="true"] .mic-ico{animation:pulse 1.4s ease-in-out infinite}
+@keyframes pulse{0%,100%{transform:scale(1)}50%{transform:scale(1.18)}}
+.btn-mic[disabled]{background:#B9C4C0;cursor:not-allowed}
+
+/* النص المسموع */
+.transcript{min-height:120px;max-height:260px;overflow-y:auto;background:#FCFBF8;
+  border:1px solid var(--line);border-radius:14px;padding:12px;margin-top:12px}
+.transcript .empty{color:var(--muted);font-size:.9rem}
+.transcript .line{display:flex;gap:8px;align-items:flex-start;padding:8px 0;
+  border-bottom:1px dashed var(--line);font-size:1.02rem}
+.transcript .line:last-child{border-bottom:0}
+.transcript .line-text{flex:1;white-space:pre-wrap}
+.transcript .line.interim{color:var(--muted);font-style:italic}
+.line-speak{flex:none;border:1px solid var(--line);background:#fff;border-radius:10px;
+  width:40px;height:40px;font-size:1rem;cursor:pointer}
+
+/* رسايل الحالة */
+.status{font-size:.85rem;color:var(--muted);margin-top:10px;min-height:1px}
+.status.warn{color:#7A4E48;background:var(--no-bg);border-radius:12px;padding:10px 12px;margin-top:12px}
+
+/* حقل الكتابة */
+.field-label{display:block;font-size:.85rem;color:var(--muted);margin:12px 0 6px}
+textarea{width:100%;font:inherit;font-size:1.05rem;padding:12px;border-radius:14px;
+  border:1px solid var(--line);background:#FCFBF8;color:var(--ink);resize:vertical;min-height:88px}
+textarea::placeholder{color:#98A29E}
+
+/* اختيار الصوت */
+.voice-row{display:flex;gap:8px;margin-top:10px}
+.voice-row select{flex:1}
+.voice-row .btn{flex:none;min-height:48px;padding:8px 14px;font-size:.9rem}
+select{font:inherit;font-size:.92rem;min-height:48px;padding:8px 10px;border-radius:12px;
+  border:1px solid var(--line);background:#FCFBF8;color:var(--ink);width:100%}
+
+/* جمل جاهزة */
+.chips{display:flex;flex-wrap:wrap;gap:8px}
+.chip{border:1px solid var(--line);background:#FCFBF8;border-radius:999px;
+  padding:9px 14px;font:inherit;font-size:.9rem;color:var(--ink);cursor:pointer}
+.chip:active{background:var(--teal-soft)}
+
+/* سرعة الكلام */
+.rate{display:flex;align-items:center;gap:10px;margin-top:14px;font-size:.85rem;color:var(--muted)}
+.rate input{flex:1;accent-color:var(--teal)}
+
+/* تنبيه المحتوى التجريبي */
+.note{background:var(--sand);border-radius:14px;padding:12px 14px;font-size:.85rem;
+  color:#6B5A3E;margin-bottom:14px;line-height:1.6}
+
+/* ===== محرك التدريب ===== */
+.quiz-head{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px}
+.counter{font-size:.85rem;color:var(--muted)}
+.progress{height:8px;background:var(--teal-soft);border-radius:999px;overflow:hidden;margin-bottom:14px}
+.progress i{display:block;height:100%;background:var(--teal);border-radius:999px;transition:width .3s ease}
+
+.media-slot{display:grid;place-items:center;min-height:170px;background:#FCFBF8;
+  border:1px solid var(--line);border-radius:16px;padding:10px;margin-bottom:14px;overflow:hidden}
+.media-emoji{font-size:5rem;line-height:1;
+  font-family:"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif}
+.media-img{max-width:100%;max-height:220px;border-radius:12px;display:block}
+.media-video{width:100%;max-height:240px;border-radius:12px;background:#000}
+.media-empty{color:var(--muted);font-size:.9rem;border:2px dashed var(--line);
+  border-radius:12px;padding:26px 18px;text-align:center}
+
+/* مشغل الكلمة في تدريب الشفايف */
+.audio-slot{display:grid;place-items:center;gap:12px;min-height:180px;background:#FCFBF8;
+  border:1px solid var(--line);border-radius:16px;padding:16px;margin-bottom:14px}
+.audio-big{width:96px;height:96px;border-radius:50%;border:0;background:var(--teal);
+  color:#fff;font-size:2.1rem;cursor:pointer;display:grid;place-items:center;
+  font-family:"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif}
+.audio-big:active{transform:scale(.97)}
+.play-status{font-size:.9rem;color:var(--muted);text-align:center;min-height:1.4em}
+
+.q{font-size:1.05rem;font-weight:700;margin-bottom:12px}
+.choices{display:flex;flex-direction:column;gap:10px}
+.choice{display:flex;align-items:center;gap:12px;width:100%;min-height:58px;
+  border:1px solid var(--line);background:#FCFBF8;border-radius:14px;padding:10px 14px;
+  font:inherit;font-size:1.02rem;color:var(--ink);text-align:start;cursor:pointer}
+.choice .num{flex:none;width:28px;height:28px;border-radius:50%;background:var(--teal-soft);
+  color:var(--teal-dark);display:grid;place-items:center;font-size:.8rem;font-weight:700}
+.choice .txt{flex:1}
+.choice .spk{flex:none;font-size:.95rem;opacity:.6}
+.choice[disabled]{cursor:default;opacity:1}
+.choice.correct{background:var(--ok-bg);border-color:#B7D6C4;color:var(--ok);font-weight:700}
+.choice.correct .num{background:#C6E0D0;color:var(--ok)}
+.choice.wrong{background:var(--no-bg);border-color:#E2C6C0;color:var(--no);font-weight:700}
+.choice.wrong .num{background:#EBD2CC;color:var(--no)}
+
+.feedback{margin-top:14px;border-radius:14px;padding:12px 14px;font-size:.92rem;
+  display:flex;flex-direction:column;gap:6px}
+.feedback.ok{background:var(--ok-bg);color:var(--ok)}
+.feedback.no{background:var(--no-bg);color:var(--no)}
+.word-btn{align-self:flex-start;border:1px solid currentColor;background:transparent;
+  color:inherit;border-radius:999px;padding:6px 12px;font:inherit;font-size:.85rem;cursor:pointer}
+.next{margin-top:14px;width:100%}
+
+.result{text-align:center;padding:10px 0}
+.result .score{font-size:2.6rem;font-weight:700;color:var(--teal-dark);line-height:1.2}
+.result .of{font-size:.9rem;color:var(--muted)}
+.result .best{margin-top:8px;font-size:.88rem;color:var(--muted)}
+
+/* الدليل */
+.doc h2{font-size:1.15rem;line-height:1.4;margin-bottom:6px}
+.doc h3{font-size:.98rem;margin:16px 0 6px}
+.doc p,.doc li{font-size:.92rem;color:var(--ink)}
+.doc ul{padding-inline-start:20px;margin:6px 0}
+.doc pre{direction:ltr;text-align:left;background:#2A3733;color:#E8EFEC;padding:12px;
+  border-radius:12px;overflow-x:auto;font-size:.78rem;line-height:1.6;
+  white-space:pre-wrap;word-break:break-word}
+.doc code{font-family:ui-monospace,Menlo,Consolas,monospace}
+details{border:1px solid var(--line);border-radius:14px;padding:10px 14px;margin-top:12px}
+summary{cursor:pointer;font-weight:700;font-size:.92rem}
+
+/* التاب بار */
+.tabbar{position:fixed;inset-inline:0;bottom:0;display:flex;z-index:20;
+  background:rgba(255,255,255,.96);border-top:1px solid var(--line);
+  padding-bottom:env(safe-area-inset-bottom)}
+.tab{flex:1;background:none;border:0;font:inherit;font-size:.75rem;color:var(--muted);
+  padding:8px 4px 10px;display:flex;flex-direction:column;align-items:center;gap:2px;
+  min-height:60px;cursor:pointer}
+.tab .ico{font-size:1.25rem;line-height:1.2;
+  font-family:"Noto Color Emoji","Apple Color Emoji","Segoe UI Emoji",sans-serif}
+.tab[aria-selected="true"]{color:var(--teal-dark);font-weight:700}
+.tab[aria-selected="true"] .ico{transform:translateY(-1px)}
+
+@media (prefers-reduced-motion: reduce){
+  *{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+  <header class="app-head">
+    <div class="app-logo" aria-hidden="true">👐</div>
+    <div>
+      <h1>كلام</h1>
+      <p class="tag">مساعد للصم وضعاف السمع</p>
+    </div>
+    <span class="badge">نموذج أولي</span>
+  </header>
+
+  <main>
+  <!-- ================= شاشة ١: المحادثة ================= -->
+  <section id="screen-talk" class="screen" aria-label="المحادثة">
+
+    <div class="card">
+      <div class="card-head">
+        <span class="step">١</span>
+        <div>
+          <h2>اسمع اللي بيتكلم</h2>
+          <p class="sub">كلام اللي قدامك بيتحول لنص تقراه على الشاشة.</p>
+        </div>
+      </div>
+      <button id="micBtn" class="btn-mic" type="button" aria-pressed="false">
+        <span class="mic-ico" aria-hidden="true">🎙️</span>
+        <span id="micLabel">ابدأ اسمع</span>
+      </button>
+      <p id="sttStatus" class="status" role="status" aria-live="polite"></p>
+      <div id="transcript" class="transcript" aria-live="polite" aria-label="النص المسموع">
+        <p class="empty">لسه مفيش كلام. دوس «ابدأ اسمع».</p>
+      </div>
+      <div class="row">
+        <button id="speakTranscript" class="btn ghost" type="button">🔊 قول النص</button>
+        <button id="clearTranscript" class="btn ghost" type="button">امسح</button>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <span class="step">٢</span>
+        <div>
+          <h2>خلي التطبيق يتكلم</h2>
+          <p class="sub">اكتب اللي عايز تقوله، والتطبيق يقوله لللي قدامك.</p>
+        </div>
+      </div>
+      <div id="phraseChips" class="chips"></div>
+      <label class="field-label" for="ttsText">النص</label>
+      <textarea id="ttsText" rows="3" placeholder="اكتب هنا..."></textarea>
+      <div class="row">
+        <button id="speakBtn" class="btn primary" type="button">🔊 قول</button>
+        <button id="stopBtn" class="btn ghost" type="button">بطّل</button>
+      </div>
+      <label class="rate" for="rate">
+        سرعة الكلام
+        <input id="rate" type="range" min="0.7" max="1.3" step="0.05" value="0.95">
+        <span id="rateVal">٠٫٩٥</span>
+      </label>
+      <label class="field-label" for="voiceSelect">صوت التطبيق</label>
+      <div class="voice-row">
+        <select id="voiceSelect" aria-label="اختار صوت التطبيق"></select>
+        <button id="testVoice" class="btn ghost" type="button">جرّب</button>
+      </div>
+      <p id="ttsNote" class="status" role="status" aria-live="polite"></p>
+    </div>
+  </section>
+
+  <!-- ================= شاشة ٢: لغة الإشارة ================= -->
+  <section id="screen-sign" class="screen" aria-label="تدريب لغة الإشارة" hidden>
+    <div class="card">
+      <div class="card-head">
+        <span class="step">✋</span>
+        <div>
+          <h2>تدريب لغة الإشارة</h2>
+          <p class="sub">بص على الإشارة، واختار معناها من خمس اختيارات.</p>
+        </div>
+      </div>
+      <p class="note">
+        ٥٠ كلمة، والمحتوى اللي فيها <strong>تجريبي</strong> عشان تشوف التدريب شغال.
+        الإشارات المصرية الحقيقية هتيجي من المدرسة أو من تسجيلاتك، وتتحط مكان كل عنصر.
+      </p>
+    </div>
+    <div id="signQuiz" class="card quiz"></div>
+  </section>
+
+  <!-- ================= شاشة ٣: قراءة الشفايف ================= -->
+  <section id="screen-lips" class="screen" aria-label="تدريب قراءة الشفايف" hidden>
+    <div class="card">
+      <div class="card-head">
+        <span class="step">👄</span>
+        <div>
+          <h2>تدريب قراءة الشفايف</h2>
+          <p class="sub">الكلمة بتتقال، تستنى ٣ ثواني، وتتقال تاني. اختار الكلمة اللي سمعتها.</p>
+        </div>
+      </div>
+      <p class="note">
+        دلوقتي الكلمة بتتقال بصوت التليفون، فده تدريب على تمييز الكلمات.
+        لما تحط فيديو لشفايف حد بيتكلم، نفس السؤال هيبقى قراءة شفايف حقيقية.
+      </p>
+    </div>
+    <div id="lipQuiz" class="card quiz"></div>
+  </section>
+
+  <!-- ================= شاشة ٤: الدليل ================= -->
+  <section id="screen-help" class="screen doc" aria-label="دليل الاستخدام" hidden>
+    <div class="card">
+      <h2>إيه اللي شغال فعلاً في النسخة دي</h2>
+      <ul>
+        <li><strong>الكلام ← نص:</strong> بيستخدم Web Speech API اللي جوه المتصفح.</li>
+        <li><strong>النص ← صوت:</strong> بيستخدم أصوات الجهاز نفسها (speech synthesis).</li>
+        <li><strong>التدريبين:</strong> محرك أسئلة شغال بالكامل: ٥٠ سؤال، ٥ اختيارات، نتيجة، وأفضل نتيجة محفوظة على الجهاز.</li>
+      </ul>
+
+      <h3>الصوت: حقيقة لازم تعرفها</h3>
+      <p>
+        الصوت اللي بتسمعه هو <strong>صوت المتصفح</strong>، ومش صوت إنسان مسجّل.
+        جودته بتحكمها الأصوات المتسطّبة على تليفونك، مش الكود.
+        لو عايز صوت أوضح، نزّل صوت عربي من:
+        إعدادات أندرويد ← النظام ← اللغة والإدخال ← تحويل النص لكلام ← نزّل أصوات عربي.
+        وبعد كده اختار الصوت من قائمة «صوت التطبيق» في شاشة المحادثة.
+      </p>
+      <p>
+        وعشان صوت بشري حقيقي: سجّل الكلمات بصوتك أو صوت حد، وحطّ الملفات في فولدر
+        <code>voices</code> جنب الملف، وبعدين اكتب اسمها في <code>HUMAN_AUDIO</code>:
+      </p>
+      <pre><code>const HUMAN_AUDIO = {
+  'أهلاً': 'voices/ahlan.mp3',
+  'مية':  'voices/maya.mp3'
+};</code></pre>
+      <p>أي كلمة ليها ملف مسجّل، التطبيق بيشغّل التسجيل بدل صوت المتصفح، في المحادثة وفي التدريب.</p>
+
+      <h3>وإيه اللي لسه محتاج محتوى حقيقي</h3>
+      <ul>
+        <li>الإشارات: الـ٥٠ عنصر إيموجي/كلمة تجريبية، مش منهج لغة إشارة مصري معتمد.</li>
+        <li>قراءة الشفايف: التدريب دلوقتي بالصوت، مش بفيديو وش بيتكلم.</li>
+        <li>التقييم التربوي (مستويات وصعوبة متدرجة) لسه مش مبني على محتوى متحقق منه.</li>
+      </ul>
+
+      <h3>إزاي تضيف إشارة أو فيديو</h3>
+      <p>حط الفيديو في فولدر <code>signs</code> جنب الملف، وضيف العنصر التالت في سطر الكلمة:</p>
+      <pre><code>const SIGN_WORDS = [
+  ['أهلاً', '👋'],                        // إيموجي مؤقت
+  ['شكراً', '🙏', 'signs/shokran.mp4'],   // فيديو إشارة حقيقي
+  ['مية',   '💧', 'signs/maya.jpg']       // صورة
+];</code></pre>
+      <p>ونفس الفكرة في <code>LIP_WORDS</code>: كلمة لوحدها، أو كلمة ومعاها مسار فيديو.</p>
+
+      <details>
+        <summary>إزاي تشغّله على الموبايل</summary>
+        <ul>
+          <li>افتح الملف في <strong>Google Chrome</strong> على الأندرويد.</li>
+          <li>المايك محتاج إذن، ومحتاج الصفحة تكون على <code>https</code> أو <code>localhost</code>.</li>
+          <li>لو فتحت الملف من الذاكرة (file://) والمايك مش شغال: شغّله بـ Live Server من VS Code، أو ارفعه على GitHub Pages أو Netlify Drop.</li>
+          <li>تحويل الكلام لنص في كروم محتاج إنترنت.</li>
+        </ul>
+      </details>
+
+      <h3>ملاحظات تقنية</h3>
+      <ul>
+        <li>كروم بيوقف الاستماع لوحده بعد فترة سكوت، فالكود بيرجّعه تلقائي.</li>
+        <li>أفضل نتيجة لكل تدريب بتتحفظ على الجهاز (localStorage).</li>
+        <li>كل كلمة في الاختيارات بتتنطق لما تدوس عليها.</li>
+      </ul>
+    </div>
+  </section>
+  </main>
+</div>
+
+<nav class="tabbar" role="tablist" aria-label="أقسام التطبيق">
+  <button class="tab" role="tab" type="button" data-screen="talk" aria-selected="true">
+    <span class="ico" aria-hidden="true">💬</span>محادثة
+  </button>
+  <button class="tab" role="tab" type="button" data-screen="sign" aria-selected="false">
+    <span class="ico" aria-hidden="true">✋</span>إشارة
+  </button>
+  <button class="tab" role="tab" type="button" data-screen="lips" aria-selected="false">
+    <span class="ico" aria-hidden="true">👄</span>شفايف
+  </button>
+  <button class="tab" role="tab" type="button" data-screen="help" aria-selected="false">
+    <span class="ico" aria-hidden="true">ℹ️</span>دليل
+  </button>
+</nav>
+
+<script>
+(function () {
+  'use strict';
+
+  /* ======================================================================
+     ٣) أدوات صغيرة
+     ====================================================================== */
+  const $  = function (sel, root) { return (root || document).querySelector(sel); };
+  const $$ = function (sel, root) {
+    return Array.prototype.slice.call((root || document).querySelectorAll(sel));
+  };
+
+  const AR_DIGITS = ['٠','١','٢','٣','٤','٥','٦','٧','٨','٩'];
+  function arNum(n) {
+    return String(n).replace(/[0-9]/g, function (d) { return AR_DIGITS[+d]; });
+  }
+  function arDecimal(n) {
+    return String(n).replace('.', '٫').replace(/[0-9]/g, function (d) { return AR_DIGITS[+d]; });
+  }
+
+  function esc(s) {
+    return String(s == null ? '' : s).replace(/[&<>"']/g, function (c) {
+      return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c];
+    });
+  }
+
+  function shuffle(arr) {
+    const out = arr.slice();
+    for (let i = out.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = out[i]; out[i] = out[j]; out[j] = t;
+    }
+    return out;
+  }
+
+  function vibrate(pattern) {
+    if (navigator.vibrate) { try { navigator.vibrate(pattern); } catch (e) {} }
+  }
+
+  function readStr(key, dflt) {
+    try { const v = localStorage.getItem(key); return v == null ? dflt : v; }
+    catch (e) { return dflt; }
+  }
+  function writeStr(key, val) {
+    try { localStorage.setItem(key, String(val)); } catch (e) {}
+  }
+  function readNum(key, dflt) {
+    try { const v = localStorage.getItem(key); return v == null ? dflt : Number(v) || 0; }
+    catch (e) { return dflt; }
+  }
+  function writeNum(key, val) {
+    try { localStorage.setItem(key, String(val)); } catch (e) {}
+  }
+
+  /* ======================================================================
+     التنقل بين الشاشات
+     ====================================================================== */
+  const SCREENS = ['talk', 'sign', 'lips', 'help'];
+
+  function showScreen(name) {
+    if (SCREENS.indexOf(name) < 0) name = 'talk';
+    SCREENS.forEach(function (id) {
+      const el = document.getElementById('screen-' + id);
+      if (el) el.hidden = (id !== name);
+      const tab = document.querySelector('.tab[data-screen="' + id + '"]');
+      if (tab) tab.setAttribute('aria-selected', id === name ? 'true' : 'false');
+    });
+    if (name !== 'talk') stopListening();
+    window.scrollTo(0, 0);
+    try { history.replaceState(null, '', '#' + name); } catch (e) {}
+  }
+
+  $$('.tab').forEach(function (tab) {
+    tab.addEventListener('click', function () { showScreen(tab.dataset.screen); });
+  });
+
+  /* ======================================================================
+     ٤) الكلام ← نص  (Speech to Text)
+     ====================================================================== */
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+
+  const micBtn       = $('#micBtn');
+  const micLabel     = $('#micLabel');
+  const sttStatus    = $('#sttStatus');
+  const transcriptEl = $('#transcript');
+
+  let recognition = null;
+  let listening   = false;
+  let restarts    = 0;
+  let lastFinal   = '';
+
+  function setMicUI(on) {
+    micBtn.setAttribute('aria-pressed', on ? 'true' : 'false');
+    micLabel.textContent = on ? 'بيسمع... دوس توقف' : 'ابدأ اسمع';
+  }
+
+  function appendLine(text) {
+    const empty = $('.empty', transcriptEl);
+    if (empty) empty.remove();
+
+    const p = document.createElement('p');
+    p.className = 'line';
+
+    const span = document.createElement('span');
+    span.className = 'line-text';
+    span.textContent = text;
+
+    const btn = document.createElement('button');
+    btn.type = 'button';
+    btn.className = 'line-speak';
+    btn.setAttribute('aria-label', 'قول السطر ده');
+    btn.textContent = '🔊';
+    btn.addEventListener('click', function () { speak(text); });
+
+    p.appendChild(span);
+    p.appendChild(btn);
+    transcriptEl.appendChild(p);
+    transcriptEl.scrollTop = transcriptEl.scrollHeight;
+    lastFinal = text;
+  }
+
+  function setInterim(text) {
+    let el = $('#interim');
+    if (!text) { if (el) el.remove(); return; }
+    if (!el) {
+      el = document.createElement('p');
+      el.id = 'interim';
+      el.className = 'line interim';
+      transcriptEl.appendChild(el);
+    }
+    el.textContent = text;
+  }
+
+  function initSTT() {
+    if (!SR) {
+      micBtn.disabled = true;
+      micLabel.textContent = 'مش متاح في المتصفح ده';
+      sttStatus.className = 'status warn';
+      sttStatus.textContent =
+        'المتصفح ده مش بيدعم تحويل الكلام لنص. جرّب تفتح الصفحة بـ Google Chrome على الأندرويد، ' +
+        'أو استخدم زرار «قول» تحت عشان تتكلم إنت.';
+      return;
+    }
+
+    recognition = new SR();
+    recognition.lang = 'ar-EG';
+    recognition.continuous = true;
+    recognition.interimResults = true;
+    recognition.maxAlternatives = 1;
+
+    recognition.onstart = function () {
+      restarts = 0;
+      sttStatus.className = 'status';
+      sttStatus.textContent = 'بيسمع دلوقتي... خلي اللي قدامك يتكلم عادي.';
+    };
+
+    recognition.onresult = function (event) {
+      let interim = '';
+      for (let i = event.resultIndex; i < event.results.length; i++) {
+        const res = event.results[i];
+        const txt = ((res[0] && res[0].transcript) || '').trim();
+        if (!txt) continue;
+        if (res.isFinal) appendLine(txt);
+        else interim += txt + ' ';
+      }
+      setInterim(interim.trim());
+    };
+
+    recognition.onerror = function (event) {
+      const code = event.error;
+      if (code === 'not-allowed' || code === 'service-not-allowed') {
+        listening = false; setMicUI(false);
+        sttStatus.className = 'status warn';
+        sttStatus.textContent =
+          'المتصفح رفض إذن الميكروفون. من إعدادات الموقع في المتصفح اسمح بالميكروفون وجرّب تاني. ' +
+          'ولو الملف مفتوح من الذاكرة، شغّله من لينك https أو من Live Server.';
+      } else if (code === 'audio-capture') {
+        listening = false; setMicUI(false);
+        sttStatus.className = 'status warn';
+        sttStatus.textContent = 'مش لاقي ميكروفون. اتأكد إن المايك شغال ومش مستخدم في تطبيق تاني.';
+      } else if (code === 'network') {
+        sttStatus.className = 'status warn';
+        sttStatus.textContent = 'تحويل الكلام لنص في المتصفح محتاج إنترنت. اتأكد من الاتصال.';
+      } else if (code === 'no-speech') {
+        sttStatus.className = 'status';
+        sttStatus.textContent = 'لسه مسمعتش حاجة... قرّب من المايك.';
+      }
+    };
+
+    recognition.onend = function () {
+      setInterim('');
+      if (listening) {
+        restarts++;
+        if (restarts > 80) {
+          listening = false; setMicUI(false);
+          sttStatus.className = 'status warn';
+          sttStatus.textContent = 'الاستماع وقف. دوس «ابدأ اسمع» تاني.';
+          return;
+        }
+        setTimeout(function () {
+          if (!listening) return;
+          try { recognition.start(); } catch (e) {}
+        }, 300);
+      } else {
+        setMicUI(false);
+      }
+    };
+  }
+
+  function startListening() {
+    if (!recognition || listening) return;
+    listening = true;
+    restarts = 0;
+    setMicUI(true);
+    sttStatus.className = 'status';
+    sttStatus.textContent = 'بيفتح المايك...';
+    try { recognition.start(); } catch (e) {}
+  }
+
+  function stopListening() {
+    if (!recognition) return;
+    const wasListening = listening;
+    listening = false;
+    try { recognition.stop(); } catch (e) {}
+    setMicUI(false);
+    if (wasListening) {
+      sttStatus.className = 'status';
+      sttStatus.textContent = 'الاستماع واقف.';
+    }
+  }
+
+  micBtn.addEventListener('click', function () {
+    if (listening) stopListening(); else startListening();
+  });
+
+  $('#clearTranscript').addEventListener('click', function () {
+    transcriptEl.innerHTML = '<p class="empty">لسه مفيش كلام. دوس «ابدأ اسمع».</p>';
+    lastFinal = '';
+  });
+
+  $('#speakTranscript').addEventListener('click', function () {
+    if (!lastFinal) {
+      sttStatus.className = 'status';
+      sttStatus.textContent = 'مفيش نص لأنطقه. استخدم المايك الأول.';
+      return;
+    }
+    speak(lastFinal);
+  });
+
+  /* ======================================================================
+     ٥) النص ← صوت  (Text to Speech) + اختيار الصوت
+     ====================================================================== */
+  const synth     = window.speechSynthesis;
+  const ttsText   = $('#ttsText');
+  const speakBtn  = $('#speakBtn');
+  const stopBtn   = $('#stopBtn');
+  const ttsNote   = $('#ttsNote');
+  const rateInput = $('#rate');
+  const rateVal   = $('#rateVal');
+  const voiceSel  = $('#voiceSelect');
+  const testVoice = $('#testVoice');
+
+  let arVoice = null;
+  let currentAudio = null;
+
+  // ترتيب الأصوات: ar-EG الأول، وبعدين الأصوات الأفضل جودة، وبعدين أي صوت عربي
+  function scoreVoice(v) {
+    let s = 0;
+    if (/^ar[-_]?eg/i.test(v.lang)) s += 40;
+    else if (/^ar/i.test(v.lang)) s += 20;
+    if (/natural|neural|premium|enhanced|wavenet|studio/i.test(v.name)) s += 12;
+    if (/google/i.test(v.name)) s += 4;
+    if (v.localService) s += 2;
+    return s;
+  }
+
+  function arabicVoices() {
+    if (!synth) return [];
+    const all = synth.getVoices() || [];
+    return all.filter(function (v) { return /^ar/i.test(v.lang); })
+              .sort(function (a, b) { return scoreVoice(b) - scoreVoice(a); });
+  }
+
+  function setVoice(v) {
+    arVoice = v || null;
+    if (arVoice) writeStr('kalam.voice', arVoice.name);
+  }
+
+  function refreshVoices() {
+    if (!synth) return;
+    const list = arabicVoices();
+
+    if (!list.length) {
+      voiceSel.innerHTML = '<option>مفيش صوت عربي على الجهاز</option>';
+      voiceSel.disabled = true;
+      testVoice.disabled = true;
+      ttsNote.className = 'status warn';
+      ttsNote.textContent =
+        'مفيش صوت عربي متسطّب على تليفونك، فالنطق ممكن يطلع غريب. ' +
+        'نزّل صوت عربي من: إعدادات أندرويد ← النظام ← اللغة والإدخال ← تحويل النص لكلام.';
+      return;
+    }
+
+    voiceSel.disabled = false;
+    testVoice.disabled = false;
+    voiceSel.innerHTML = list.map(function (v) {
+      return '<option value="' + esc(v.name) + '">' + esc(v.name + ' — ' + v.lang) + '</option>';
+    }).join('');
+
+    const saved = readStr('kalam.voice', '');
+    const chosen = list.filter(function (v) { return v.name === saved; })[0] || list[0];
+    voiceSel.value = chosen.name;
+    setVoice(chosen);
+
+    ttsNote.className = 'status';
+    ttsNote.textContent = 'الصوت ده من أصوات تليفونك. لو مش واضح، جرّب صوت تاني من القائمة.';
+  }
+
+  if (synth) {
+    refreshVoices();
+    if ('onvoiceschanged' in synth) {
+      synth.onvoiceschanged = function () {
+        if (!arVoice || !arabicVoices().length) refreshVoices();
+      };
+    }
+  } else {
+    speakBtn.disabled = true;
+    testVoice.disabled = true;
+    voiceSel.disabled = true;
+    voiceSel.innerHTML = '<option>المتصفح مش بيدعم النطق</option>';
+    ttsNote.className = 'status warn';
+    ttsNote.textContent = 'المتصفح ده مش بيدعم النطق الصوتي.';
+  }
+
+  voiceSel.addEventListener('change', function () {
+    const pick = arabicVoices().filter(function (v) { return v.name === voiceSel.value; })[0];
+    if (pick) { setVoice(pick); speak('أهلاً بيك، أنا كلام'); }
+  });
+
+  testVoice.addEventListener('click', function () {
+    speak('أهلاً بيك، أنا كلام. الصوت ده هو اللي هتسمعه.');
+  });
+
+  /**
+   * نطق نص بصوت المتصفح.
+   * @param {string} text
+   * @param {Object} [opts] {rate:number, onend:function}
+   */
+  function speak(text, opts) {
+    opts = opts || {};
+    const t = String(text || '').trim();
+    if (!t) { if (opts.onend) opts.onend(); return; }
+
+    if (!synth) {
+      if (opts.onend) setTimeout(opts.onend, 300);
+      return;
+    }
+
+    try { synth.cancel(); } catch (e) {}
+
+    const u = new SpeechSynthesisUtterance(t);
+    u.lang = (arVoice && arVoice.lang) || 'ar-EG';
+    if (arVoice) { try { u.voice = arVoice; } catch (e) {} }
+
+    const rate = (opts.rate != null) ? opts.rate : Number(rateInput.value || 1);
+    u.rate = Math.min(1.5, Math.max(0.5, rate));
+    u.pitch = 1;
+
+    let done = false;
+    function finish() { if (done) return; done = true; if (opts.onend) opts.onend(); }
+    u.onend = finish;
+    u.onerror = finish;
+
+    synth.speak(u);
+
+    // احتياط: بعض المتصفحات مش بتطلق onend، فمش بنسيب التسلسل يتعلّق
+    if (opts.onend) setTimeout(finish, Math.max(4000, t.length * 400));
+  }
+
+  function playAudio(src, opts) {
+    opts = opts || {};
+    let finished = false;
+    function finish() { if (finished) return; finished = true; if (opts.onend) opts.onend(); }
+    try {
+      const a = new Audio(src);
+      currentAudio = a;
+      a.onended = finish;
+      a.onerror = finish;
+      const p = a.play();
+      if (p && p.catch) p.catch(finish);
+      setTimeout(finish, 12000);
+    } catch (e) { finish(); }
+  }
+
+  /**
+   * نطق كلمة واحدة: لو فيه تسجيل بشري في HUMAN_AUDIO بنشغّله،
+   * وإلا بنستخدم صوت المتصفح.
+   */
+  function speakWord(word, opts) {
+    const human = HUMAN_AUDIO[word];
+    if (human) { playAudio(human, opts); return; }
+    speak(word, opts);
+  }
+
+  /* --- تشغيل الكلمة مرتين بينهم ٣ ثواني (تدريب الشفايف) --- */
+  const player = { token: 0, timer: null, ticker: null };
+
+  function stopPlayer() {
+    player.token++;
+    clearTimeout(player.timer);
+    clearInterval(player.ticker);
+    if (synth) { try { synth.cancel(); } catch (e) {} }
+    if (currentAudio) { try { currentAudio.pause(); } catch (e) {} currentAudio = null; }
+  }
+
+  /**
+   * بيقول الكلمة، يستنى ٣ ثواني، ويقولها تاني.
+   * @param {string} word
+   * @param {HTMLElement} [statusEl] عنصر نص بيوضح الحالة والعد
+   */
+  function playWordTwice(word, statusEl) {
+    stopPlayer();
+    const token = player.token;
+
+    function say(after) {
+      speakWord(word, { onend: function () {
+        if (token === player.token) after();
+      }});
+    }
+
+    if (statusEl) statusEl.textContent = 'بيقول الكلمة...';
+
+    say(function () {
+      let left = 3;
+      if (statusEl) statusEl.textContent = 'استنى... هيعيدها بعد ٣ ثواني';
+      player.ticker = setInterval(function () {
+        if (token !== player.token) return;
+        left--;
+        if (left > 0 && statusEl) statusEl.textContent = 'استنى... هيعيدها بعد ' + arNum(left) + ' ثواني';
+      }, 1000);
+
+      player.timer = setTimeout(function () {
+        clearInterval(player.ticker);
+        if (token !== player.token) return;
+        if (statusEl) statusEl.textContent = 'بيقولها تاني...';
+        say(function () {
+          if (statusEl) statusEl.textContent = 'لو مش واضحة، دوس الزرار تسمعها تاني';
+        });
+      }, 3000);
+    });
+  }
+
+  speakBtn.addEventListener('click', function () {
+    if (!ttsText.value.trim()) {
+      ttsNote.className = 'status';
+      ttsNote.textContent = 'اكتب حاجة الأول، أو دوس على جملة جاهزة.';
+      ttsText.focus();
+      return;
+    }
+    speak(ttsText.value);
+  });
+
+  stopBtn.addEventListener('click', function () {
+    if (synth) { try { synth.cancel(); } catch (e) {} }
+    if (currentAudio) { try { currentAudio.pause(); } catch (e) {} }
+  });
+
+  rateInput.addEventListener('input', function () {
+    rateVal.textContent = arDecimal(Number(rateInput.value).toFixed(2));
+  });
+  rateVal.textContent = arDecimal(Number(rateInput.value).toFixed(2));
+
+  // جمل جاهزة بالعامية: دوسة واحدة وبتتقال على طول
+  const PHRASES = [
+    'أهلاً',
+    'معلش، ممكن تكتب لي؟',
+    'ممكن تساعدني؟',
+    'استنى ثانية لو سمحت',
+    'شكراً',
+    'مش سامعك، قول تاني'
+  ];
+
+  const chipsEl = $('#phraseChips');
+  PHRASES.forEach(function (phrase) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'chip';
+    b.textContent = phrase;
+    b.addEventListener('click', function () {
+      ttsText.value = phrase;
+      vibrate(12);
+      speak(phrase);
+    });
+    chipsEl.appendChild(b);
+  });
+
+  /* ======================================================================
+     ٦) محتوى التدريب  ←←← عدّل هنا
+     ----------------------------------------------------------------------
+     SIGN_WORDS: كل سطر فيه [الكلمة, الإيموجي المؤقت, (اختياري) مسار فيديو/صورة]
+       ['أهلاً', '👋']                        ← إيموجي مؤقت (تجريبي)
+       ['شكراً', '🙏', 'signs/shokran.mp4']   ← فيديو إشارة حقيقي
+       ['مية',   '💧', 'signs/maya.jpg']      ← صورة
+
+     LIP_WORDS: كلمة لوحدها، أو [الكلمة, مسار فيديو]
+       'مية'  أو  ['مية', 'lips/maya.mp4']
+
+     HUMAN_AUDIO: تسجيلات بشرية. أي كلمة ليها ملف هنا، التطبيق بيشغّله
+       بدل صوت المتصفح.
+     ====================================================================== */
+
+  const HUMAN_AUDIO = {
+    // 'أهلاً': 'voices/ahlan.mp3',
+    // 'مية':   'voices/maya.mp3'
+  };
+
+  const SIGN_WORDS = [
+    ['أهلاً', '👋'],
+    ['شكراً', '🙏'],
+    ['آسف', '🙇'],
+    ['مية', '💧'],
+    ['أكل', '🍽️'],
+    ['تليفون', '📞'],
+    ['مستشفى', '🏥'],
+    ['مساعدة', '🤝'],
+    ['بيت', '🏠'],
+    ['مدرسة', '🏫'],
+    ['بابا', '👨'],
+    ['ماما', '👩'],
+    ['أخويا', '🧑'],
+    ['أختي', '👧'],
+    ['صاحبي', '🧑‍🤝‍🧑'],
+    ['حب', '❤️'],
+    ['مبسوط', '😄'],
+    ['زعلان', '😢'],
+    ['تعبان', '🤒'],
+    ['نايم', '😴'],
+    ['شغل', '💼'],
+    ['فلوس', '💵'],
+    ['عربية', '🚗'],
+    ['أوتوبيس', '🚌'],
+    ['قطر', '🚆'],
+    ['مطعم', '🍴'],
+    ['قهوة', '☕'],
+    ['شاي', '🫖'],
+    ['عيش', '🍞'],
+    ['تفاح', '🍎'],
+    ['موز', '🍌'],
+    ['فراولة', '🍓'],
+    ['سمك', '🐟'],
+    ['فرخة', '🍗'],
+    ['دوا', '💊'],
+    ['دكتور', '🩺'],
+    ['شرطة', '🚓'],
+    ['مطافي', '🚒'],
+    ['نجمة', '⭐'],
+    ['شمس', '☀️'],
+    ['قمر', '🌙'],
+    ['مطر', '🌧️'],
+    ['برد', '❄️'],
+    ['حر', '🥵'],
+    ['بحر', '🌊'],
+    ['شجرة', '🌳'],
+    ['كلب', '🐕'],
+    ['قطة', '🐈'],
+    ['عصفورة', '🐦'],
+    ['وردة', '🌹']
+  ];
+
+  const LIP_WORDS = [
+    'بابا', 'ماما', 'مية', 'عيش', 'شاي',
+    'قهوة', 'سمك', 'فرخة', 'تفاح', 'موز',
+    'بيت', 'مدرسة', 'شغل', 'فلوس', 'عربية',
+    'أوتوبيس', 'مستشفى', 'دكتور', 'دوا', 'تليفون',
+    'صاحبي', 'أخويا', 'أختي', 'جدو', 'تيتة',
+    'مبسوط', 'زعلان', 'تعبان', 'نايم', 'صاحي',
+    'كبير', 'صغير', 'حلو', 'وحش', 'سخن',
+    'برد', 'شمس', 'مطر', 'قمر', 'نجمة',
+    'بكرة', 'دلوقتي', 'استنى', 'تعالى', 'روح',
+    'هات', 'خد', 'سيب', 'خلاص', 'تمام'
+  ];
+
+  /* ======================================================================
+     ٧) محرك التدريب (Quiz Engine)
+     نفس المحرك بيستخدمه تدريب الإشارة وتدريب الشفايف.
+     ====================================================================== */
+
+  // تحويل الكلمات لشكل موحّد: { word, media }
+  function normalize(kind, list) {
+    return list.map(function (entry) {
+      const isArr = Array.isArray(entry);
+      const word  = isArr ? entry[0] : entry;
+      const src   = isArr ? (kind === 'sign' ? entry[2] : entry[1]) : null;
+      let media = null;
+
+      if (src) {
+        media = /\.(mp4|webm|mov|m4v)$/i.test(src)
+          ? { type: 'video', src: src }
+          : { type: 'image', src: src };
+      } else if (kind === 'sign') {
+        media = { type: 'emoji', value: (isArr && entry[1]) || '👐' };
+      }
+
+      return { word: word, media: media };
+    });
+  }
+
+  // بنجهز جولة: كل كلمة تبقى سؤال، ومعاها ٤ اختيارات غلط عشوائية
+  function buildRound(pool, choicesCount) {
+    const allWords = pool.map(function (w) { return w.word; });
+
+    return shuffle(pool).map(function (target) {
+      const others = allWords.filter(function (w) { return w !== target.word; });
+      const picks = shuffle(others).slice(0, choicesCount - 1);
+      const choices = shuffle([target.word].concat(picks));
+
+      return {
+        word: target.word,
+        media: target.media,
+        choices: choices,
+        answer: choices.indexOf(target.word)
+      };
+    });
+  }
+
+  function mediaHTML(media) {
+    const m = media || {};
+    if (m.type === 'video' && m.src) {
+      return '<video class="media-video" src="' + esc(m.src) + '" ' +
+             'controls playsinline muted loop autoplay preload="metadata"></video>';
+    }
+    if (m.type === 'image' && m.src) {
+      return '<img class="media-img" src="' + esc(m.src) + '" alt="صورة الإشارة">';
+    }
+    if (m.type === 'emoji' && m.value) {
+      return '<div class="media-emoji" aria-hidden="true">' + esc(m.value) + '</div>';
+    }
+    return '<div class="media-empty">مكان الصورة أو الفيديو</div>';
+  }
+
+  function screenVisible(el) {
+    const box = el.closest ? el.closest('.screen') : null;
+    return !box || !box.hidden;
+  }
+
+  /**
+   * إنشاء تدريب.
+   * @param {Object} cfg
+   *   cfg.mount    العنصر اللي هيتحط فيه التدريب
+   *   cfg.kind     'sign' أو 'lip'
+   *   cfg.words    مصفوفة الكلمات بعد normalize
+   *   cfg.bestKey  مفتاح حفظ أفضل نتيجة
+   */
+  function createTrainer(cfg) {
+    const mount  = cfg.mount;
+    const kind   = cfg.kind;
+    const pool   = cfg.words;
+    const total  = 5;          // عدد الاختيارات في كل سؤال
+
+    let round    = [];
+    let idx      = 0;
+    let score    = 0;
+    let answered = false;
+    let best     = readNum(cfg.bestKey, 0);
+
+    function scrollToCard() {
+      try { mount.scrollIntoView({ block: 'start', behavior: 'smooth' }); }
+      catch (e) { mount.scrollIntoView(); }
+    }
+
+    function start() {
+      round = buildRound(pool, total);
+      idx = 0; score = 0; answered = false;
+      render();
+    }
+
+    // نعيد تشغيل صوت السؤال الحالي (بيستخدمه تدريب الشفايف)
+    function replay() {
+      if (kind !== 'lip' || !round[idx]) return;
+      playWordTwice(round[idx].word, $('#playStatus', mount));
+    }
+
+    function render() {
+      if (idx >= round.length) { renderResult(); return; }
+
+      const item = round[idx];
+      const pct  = Math.round((idx / round.length) * 100);
+
+      const mediaBox = (kind === 'lip')
+        ? '<div class="audio-slot">' +
+            '<button class="audio-big" type="button" data-replay aria-label="اسمع الكلمة تاني">🔊</button>' +
+            '<p class="play-status" id="playStatus">بيقول الكلمة...</p>' +
+          '</div>'
+        : '<div class="media-slot">' + mediaHTML(item.media) + '</div>';
+
+      const question = (kind === 'lip')
+        ? 'الكلمة اللي سمعتها إيه؟'
+        : 'ده معناه إيه؟';
+
+      mount.innerHTML = '' +
+        '<div class="quiz-head">' +
+          '<span class="counter">سؤال ' + arNum(idx + 1) + ' من ' + arNum(round.length) + '</span>' +
+          '<span class="counter">نتيجتك: ' + arNum(score) + '</span>' +
+        '</div>' +
+        '<div class="progress"><i style="width:' + pct + '%"></i></div>' +
+        mediaBox +
+        '<p class="q">' + question + '</p>' +
+        '<div class="choices" role="group" aria-label="الاختيارات">' +
+          item.choices.map(function (c, i) {
+            return '<button class="choice" type="button" data-i="' + i + '">' +
+                     '<span class="num" aria-hidden="true">' + arNum(i + 1) + '</span>' +
+                     '<span class="txt">' + esc(c) + '</span>' +
+                     '<span class="spk" aria-hidden="true">🔊</span>' +
+                   '</button>';
+          }).join('') +
+        '</div>' +
+        '<div class="feedback" role="status" aria-live="polite" hidden></div>' +
+        '<button class="btn primary next" type="button" hidden>' +
+          (idx === round.length - 1 ? 'شوف النتيجة' : 'اللي بعده') +
+        '</button>';
+
+      // زرار إعادة الصوت في تدريب الشفايف
+      const rep = $('[data-replay]', mount);
+      if (rep) rep.addEventListener('click', replay);
+
+      // تشغيل تلقائي لصوت الكلمة (مرتين بينهم ٣ ثواني)
+      if (kind === 'lip' && screenVisible(mount)) replay();
+
+      $$('.choice', mount).forEach(function (btn) {
+        btn.addEventListener('click', function () { choose(Number(btn.dataset.i), item); });
+      });
+
+      $('.next', mount).addEventListener('click', function () {
+        stopPlayer();
+        idx++; answered = false;
+        render();
+        scrollToCard();
+      });
+    }
+
+    function choose(pick, item) {
+      const word = item.choices[pick];
+
+      // بنوقف أي صوت شغال (زي إعادة الكلمة) عشان الكلمة اللي اتلمست تتقال لوحدها
+      stopPlayer();
+      const playStatusEl = $('#playStatus', mount);
+      if (playStatusEl) playStatusEl.textContent = 'دوس 🔊 تسمع الكلمة تاني';
+
+      // كل كلمة بتتنطق أول ما تدوس عليها
+      speakWord(word);
+
+      if (answered) return;
+      answered = true;
+
+      const correct = pick === item.answer;
+      if (correct) score++;
+
+      vibrate(correct ? 25 : [20, 70, 20]);
+
+      $$('.choice', mount).forEach(function (b, i) {
+        if (i === item.answer) b.classList.add('correct');
+        else if (i === pick) b.classList.add('wrong');
+      });
+
+      const fb = $('.feedback', mount);
+      fb.hidden = false;
+      fb.className = 'feedback ' + (correct ? 'ok' : 'no');
+
+      if (correct) {
+        fb.innerHTML = '<strong>صح</strong><span>' + esc(word) + '</span>';
+      } else {
+        fb.innerHTML =
+          '<strong>الصح: ' + esc(item.choices[item.answer]) + '</strong>' +
+          '<button class="word-btn" type="button">🔊 اسمع الصح</button>';
+        $('.word-btn', fb).addEventListener('click', function () {
+          speakWord(item.choices[item.answer]);
+        });
+      }
+
+      const next = $('.next', mount);
+      next.hidden = false;
+      try { next.focus({ preventScroll: true }); } catch (e) { next.focus(); }
+      try { fb.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); } catch (e) {}
+    }
+
+    function renderResult() {
+      if (score > best) { best = score; writeNum(cfg.bestKey, best); }
+      const pct = Math.round((score / round.length) * 100);
+
+      mount.innerHTML = '' +
+        '<div class="result">' +
+          '<p class="counter">خلّصت الجولة</p>' +
+          '<p class="score">' + arNum(score) + ' / ' + arNum(round.length) + '</p>' +
+          '<p class="of">' + arNum(pct) + '٪ صح</p>' +
+          '<p class="best">أفضل نتيجة ليك: ' + arNum(best) + ' من ' + arNum(round.length) + '</p>' +
+          '<button class="btn primary next" type="button" id="againBtn">جرّب تاني</button>' +
+        '</div>';
+
+      $('#againBtn', mount).addEventListener('click', function () {
+        start();
+        scrollToCard();
+      });
+    }
+
+    start();
+
+    return { replay: replay };
+  }
+
+  /* ======================================================================
+     التشغيل
+     ====================================================================== */
+  initSTT();
+
+  const trainers = {};
+
+  trainers.sign = createTrainer({
+    mount: $('#signQuiz'),
+    kind: 'sign',
+    words: normalize('sign', SIGN_WORDS),
+    bestKey: 'kalam.sign.best'
+  });
+
+  trainers.lips = createTrainer({
+    mount: $('#lipQuiz'),
+    kind: 'lip',
+    words: normalize('lip', LIP_WORDS),
+    bestKey: 'kalam.lips.best'
+  });
+
+  // لما يدخل على تدريب الشفايف، نعيد صوت السؤال الحالي
+  document.querySelector('.tab[data-screen="lips"]').addEventListener('click', function () {
+    setTimeout(function () { trainers.lips.replay(); }, 80);
+  });
+
+  // ولما يخرج من شاشة الشفايف، بنوقف أي صوت شغال
+  $$('.tab').forEach(function (t) {
+    t.addEventListener('click', function () {
+      if (t.dataset.screen !== 'lips') stopPlayer();
+    });
+  });
+
+  // لو الرابط فيه #sign مثلاً، نفتح على الشاشة دي
+  const initial = (location.hash || '').replace('#', '');
+  showScreen(SCREENS.indexOf(initial) >= 0 ? initial : 'talk');
+})();
+</script>
+</body>
+</html>
